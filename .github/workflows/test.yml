@@ -1,0 +1,62 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clean project passes
+        id: clean
+        uses: ./
+        with:
+          path: test/fixtures/clean
+
+      - name: Leaky project fails
+        id: leaky
+        continue-on-error: true
+        uses: ./
+        with:
+          path: test/fixtures/leaky
+
+      - name: fail-on never passes and still counts
+        id: never
+        uses: ./
+        with:
+          path: test/fixtures/leaky
+          fail-on: never
+
+      - name: Extra schemas are checked
+        id: schema
+        continue-on-error: true
+        uses: ./
+        with:
+          path: test/fixtures/api-schema
+          schemas: api
+
+      - name: Check outcomes and outputs
+        shell: bash
+        env:
+          CLEAN: ${{ steps.clean.outcome }}/${{ steps.clean.outputs.findings }}
+          LEAKY: ${{ steps.leaky.outcome }}/${{ steps.leaky.outputs.high }}/${{ steps.leaky.outputs.medium }}/${{ steps.leaky.outputs.low }}
+          NEVER: ${{ steps.never.outcome }}/${{ steps.never.outputs.findings }}
+          SCHEMA: ${{ steps.schema.outcome }}/${{ steps.schema.outputs.high }}
+        run: |
+          set -u
+          ok=true
+          check() { if [ "$2" = "$3" ]; then echo "ok   $1: $2"; else echo "FAIL $1: got $2, want $3"; ok=false; fi; }
+          check clean "$CLEAN" "success/0"
+          check leaky "$LEAKY" "failure/2/1/0"
+          check never "$NEVER" "success/3"
+          check schema "$SCHEMA" "failure/1"
+          $ok

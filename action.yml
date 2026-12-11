@@ -1,0 +1,72 @@
+name: Supabase RLS and Key Check
+description: Find Supabase tables without RLS, policies that let anyone in and secret keys in code. Reads your migrations; needs no database access.
+author: Thunkle
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  path:
+    description: Project folder to check, relative to the repository root.
+    required: false
+    default: "."
+  fail-on:
+    description: "Fail the job when there are findings at this level or above: high, medium, low or never."
+    required: false
+    default: high
+  schemas:
+    description: Schemas your Data API exposes besides public, separated by commas or spaces.
+    required: false
+    default: ""
+  version:
+    description: Version of the thunkle-check package on npm to run.
+    required: false
+    default: "0.1.0"
+
+outputs:
+  findings:
+    description: Number of findings at any level.
+    value: ${{ steps.report.outputs.findings }}
+  high:
+    description: Number of high-severity findings.
+    value: ${{ steps.report.outputs.high }}
+  medium:
+    description: Number of medium-severity findings.
+    value: ${{ steps.report.outputs.medium }}
+  low:
+    description: Number of low-severity findings.
+    value: ${{ steps.report.outputs.low }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run thunkle-check
+      shell: bash
+      env:
+        TC_PATH: ${{ inputs.path }}
+        TC_SCHEMAS: ${{ inputs.schemas }}
+        TC_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        if ! [[ "$TC_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error title=Supabase RLS and Key Check::version must look like 1.2.3, not \"$TC_VERSION\""
+          exit 2
+        fi
+        if ! command -v node >/dev/null; then
+          echo "::error title=Supabase RLS and Key Check::Node.js 18 or newer is needed. Add actions/setup-node before this step."
+          exit 2
+        fi
+        args=("$TC_PATH" --json --fail-on never)
+        for schema in ${TC_SCHEMAS//,/ }; do
+          args+=(--schema "$schema")
+        done
+        npx --yes "thunkle-check@${TC_VERSION}" "${args[@]}" > "$RUNNER_TEMP/thunkle-check.json"
+
+    - name: Report findings
+      id: report
+      shell: bash
+      env:
+        TC_PATH: ${{ inputs.path }}
+        TC_FAIL_ON: ${{ inputs.fail-on }}
+        TC_RESULTS: ${{ runner.temp }}/thunkle-check.json
+      run: node "$GITHUB_ACTION_PATH/report.mjs"
