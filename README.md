@@ -16,7 +16,7 @@ jobs:
   rls-and-keys:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: jacob-thunkle/supabase-rls-check-action@v1
 ```
 
